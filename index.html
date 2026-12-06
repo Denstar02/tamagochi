@@ -12,6 +12,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta name="build" content="2026-12-06T08:23:09Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Рядом</title>
 <meta name="description" content="Маленький компаньон, который сидит рядом, пока ты учишься.">
@@ -130,6 +131,12 @@ html.fade .app{opacity:0}
 .btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 12px 22px -14px var(--shadow)}
 .btn.ghost{background:transparent;box-shadow:none;color:var(--soft);font-weight:550}
 .btn.wide{width:100%}
+/* «Вышла новая версия» — всплывает, если на сайте лежит более свежий файл */
+.update{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 74px);transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:14px;
+  padding:6px 6px 6px 20px;border-radius:999px;background:var(--card);color:var(--ink);font-weight:600;font-size:16px;white-space:nowrap;
+  box-shadow:0 0 0 1px var(--line),0 16px 32px -14px var(--shadow);animation:dock-in .28s var(--ease) both}
+.update[hidden]{display:none}
+.update .btn{min-height:42px;padding:0 18px;font-size:16px}
 @media (hover:hover){
   .btn:hover,.who:not(:disabled):hover{transform:translateY(-1px)}
   .btn:active,.who:not(:disabled):active{transform:scale(.96)}
@@ -495,6 +502,8 @@ html.world .clock + .sub{margin-top:7px}
 
   <nav class="dock" id="dock" aria-label="Чем займёмся"></nav>
 </div>
+
+<div class="update" id="update" role="status" hidden><span>Вышла новая версия</span><button class="btn primary" id="updBtn" type="button">Обновить</button></div>
 
 <div class="layer" id="layer">
 
@@ -1284,7 +1293,7 @@ function moon(x, y, r) {
     let fireBase = 330;
     W.theme((th, night, A) => {
       const c = skyG.attributes.color, p = skyG.attributes.position, a = new T.Color(th.sky1), b = new T.Color(th.sky2), m = new T.Color();
-      for (let i = 0; i < p.count; i++) { m.copy(b).lerp(a, Math.min(1, Math.max(0, (p.getY(i) + 240) / 300))); c.setXYZ(i, m.r, m.g, m.b); }
+      for (let i = 0; i < p.count; i++) { m.copy(b).lerp(a, Math.min(1, Math.max(0, (p.getY(i) + 330) / 230))); c.setXYZ(i, m.r, m.g, m.b); }
       c.needsUpdate = true;
       sun.visible = sunGlow.visible = clouds.visible = !night; moon.visible = moonCut.visible = moonGlow.visible = stars.visible = night;
       moonCut.material.color.copy(a);
@@ -6127,7 +6136,7 @@ const el = {};
 ['app', 'stage', 'stageBox', 'c3d', 'sw3d', 'row3d', 'charSlot', 'scene', 'fx', 'ring', 'bubble', 'bubbleSlot', 'bubbleText', 'bubbleNote', 'clock', 'sub', 'dock', 'who', 'whoPic', 'whoName', 'gear', 'layer',
  'minOut', 'minMinus', 'minPlus', 'minChips', 'goal', 'goalClear', 'goFocus', 'moods', 'pals', 'howto', 'setName', 'segTheme', 'segChat', 'segBreak',
  'swSound', 'swWake', 'swNotify', 'rowNotify', 'tally', 'reset', 'firstName', 'nameOk', 'nameSkip',
- 'ambBtn', 'sheetAmb', 'ambTiles', 'ambVols', 'ambPlay', 'focusAmb'].forEach(id => { el[id] = document.getElementById(id); });
+ 'ambBtn', 'sheetAmb', 'ambTiles', 'ambVols', 'ambPlay', 'focusAmb', 'update', 'updBtn'].forEach(id => { el[id] = document.getElementById(id); });
 const html = document.documentElement;
 
 /* ── 3D-персонаж: если устройство справляется, поверх сцены рисуется объёмная версия ── */
@@ -7290,9 +7299,30 @@ el.nameOk.addEventListener('click', () => finishIntro(el.firstName.value));
 el.nameSkip.addEventListener('click', () => finishIntro(''));
 el.firstName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); finishIntro(el.firstName.value); } });
 
+/* ── новая версия на сайте ──
+   Страницу с экрана «Домой» iPhone не перезагружает, а просто разворачивает — так можно неделями сидеть на старой версии.
+   Поэтому страница сама заглядывает на сайт (только начало файла, пару килобайт) и, если там новее, предлагает обновиться.
+   Учёба при этом не теряется: идущая сессия переживает перезагрузку. */
+const BUILD = (document.querySelector('meta[name="build"]') || {}).content || '';
+let updAt = 0;
+function checkUpdate(force) {
+  if (!/^https?:$/.test(location.protocol) || !BUILD || BUILD === '__BUILD__' || !el.update.hidden || !window.fetch) return;
+  const now = Date.now();
+  if (!force && now - updAt < 10 * 60000) return;
+  updAt = now;
+  fetch(location.pathname + '?v=' + now, { cache: 'no-store', headers: { Range: 'bytes=0-2047' } })
+    .then(r => (r.ok ? r.text() : ''))
+    .then(t => { const m = /name="build" content="([^"]+)"/.exec(t); if (m && m[1] !== BUILD) el.update.hidden = false; })
+    .catch(() => {});
+}
+el.updBtn.addEventListener('click', () => { saveSeen(); location.reload(); });
+setTimeout(() => checkUpdate(true), 4000);
+window.addEventListener('pageshow', e => { if (e.persisted) checkUpdate(true); });
+
 /* ── вкладка скрылась / вернулась ── */
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { saveSeen(); return; }
+  checkUpdate();
   if (Amb.on) audio();
   applyTheme();
   const s = S.session;
@@ -7331,7 +7361,7 @@ if (S.session) {
 }
 blinkLoop(); life(); setInterval(minute, 20000);
 // для проверки: index.html?debug открывает доступ к внутренностям из консоли браузера
-if (/[?&]debug\b/.test(location.search)) window.__ryadom = { V3: () => V3, use3d: () => use3d, setBase, flash, look, setMode, setMood, mount, switchTo, S: () => S, Amb, Synth, AMB, AMB_LVL };
+if (/[?&]debug\b/.test(location.search)) window.__ryadom = { V3: () => V3, use3d: () => use3d, setBase, flash, look, setMode, setMood, mount, switchTo, S: () => S, Amb, Synth, AMB, AMB_LVL, checkUpdate, BUILD };
 })();
 </script>
 </body>
